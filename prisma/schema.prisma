@@ -1,0 +1,144 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Company {
+  id              String   @id
+  name            String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  users           User[]
+  campaigns       Campaign[]
+  automationRules AutomationRule[]
+
+  @@map("companies")
+}
+
+model User {
+  id                String   @id
+  whopUserId        String   @unique
+  companyId         String
+  email             String?
+  name              String
+  username          String
+  phone             String?
+
+  // Membership data
+  memberStatus      String   // "joined", "left", "drafted"
+  accessLevel       String   // "admin", "customer", "no_access"
+  offering          String   @default("Unknown")
+  totalSpent        Float    @default(0)
+  mrr               Float    @default(0)
+  memberSince       DateTime
+  lastActivityAt    DateTime
+
+  // Engagement metrics (calculated)
+  engagementScore   Int      @default(0)
+  riskLevel         String   @default("low") // "low", "medium", "high"
+
+  // Course data
+  coursesStarted    Int      @default(0)
+  coursesCompleted  Int      @default(0)
+  lessonsCompleted  Int      @default(0)
+
+  // Social engagement
+  messagesThisWeek  Int      @default(0)
+  forumPostsThisWeek Int     @default(0)
+  lastMessageAt     DateTime?
+  lastForumPostAt   DateTime?
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  company           Company  @relation(fields: [companyId], references: [id])
+  campaignRecipients CampaignRecipient[]
+  lessonInteractions LessonInteraction[]
+
+  @@map("users")
+}
+
+model LessonInteraction {
+  id         String   @id @default(cuid())
+  userId     String
+  lessonId   String
+  courseId   String
+  completed  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  user       User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, lessonId])
+  @@map("lesson_interactions")
+}
+
+model Campaign {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String
+  title       String
+  content     String
+
+  // Targeting
+  segmentType String   // "atRisk", "powerUsers", "courseCompletors", etc.
+  userIds     String[] // Specific users targeted
+
+  // Status & metrics
+  status      String   @default("draft") // "draft", "sent", "scheduled"
+  sentAt      DateTime?
+  totalSent   Int      @default(0)
+  deliveryRate Float   @default(0)
+  responseRate Float   @default(0)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company     Company  @relation(fields: [companyId], references: [id])
+  recipients  CampaignRecipient[]
+
+  @@map("campaigns")
+}
+
+model CampaignRecipient {
+  id           String   @id @default(cuid())
+  campaignId   String
+  userId       String
+  delivered    Boolean  @default(false)
+  opened       Boolean  @default(false)
+  responded    Boolean  @default(false)
+  deliveredAt  DateTime?
+  openedAt     DateTime?
+  respondedAt  DateTime?
+
+  campaign     Campaign @relation(fields: [campaignId], references: [id])
+  user         User     @relation(fields: [userId], references: [id])
+
+  @@unique([campaignId, userId])
+  @@map("campaign_recipients")
+}
+
+model AutomationRule {
+  id              String   @id @default(cuid())
+  companyId       String
+  name            String
+  trigger         String   // "user_joined", "no_activity_7_days", "course_completed"
+  delayMinutes    Int      @default(0)
+  messageTitle    String
+  messageContent  String
+  isActive        Boolean  @default(true)
+  frequency       String   @default("once") // "once", "daily", "weekly"
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  company         Company  @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, name])
+  @@map("automation_rules")
+}
